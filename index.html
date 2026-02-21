@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Echo 播放器</title>
+    <style>
+        :root {
+            --accent: #79B4B7;    /* 灰蓝 */
+            --bg: #FEFBF3;        /* 象牙白 */
+            --input-bg: #F8F0DF;  /* 暖沙 */
+            --text-gray: #9D9D9D; /* 中灰 */
+            --dark: #34252F;      /* 深色文字 */
+            --danger: #d9534f;    /* 柔和红 */
+        }
+
+        body { background: var(--bg); color: var(--dark); font-family: 'PingFang SC', 'STHeiti', sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; justify-content: center; align-items: center; }
+
+        /* 用户区域 */
+        #userArea { position: fixed; top: 30px; right: 30px; z-index: 1001; display: flex; align-items: center; gap: 10px; }
+        #userInfo { display: none; align-items: center; gap: 10px; background: rgba(255,255,255,0.7); padding: 5px 15px 5px 5px; border-radius: 25px; backdrop-filter: blur(10px); border: 1px solid var(--accent); box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        #userAvatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+        #userName { font-size: 12px; font-weight: bold; }
+        #loginBtn { background: rgba(121, 180, 183, 0.2); color: var(--accent); border: 1px solid var(--accent); padding: 8px 18px; border-radius: 20px; font-size: 12px; cursor: pointer; transition: 0.3s; }
+        #loginBtn:hover { background: var(--accent); color: white; }
+
+        /* 侧边栏 */
+        #menuToggle { position: absolute; top: 30px; left: 30px; font-size: 24px; cursor: pointer; color: var(--accent); z-index: 1001; display: flex; align-items: center; gap: 10px; }
+        #menuToggleText { font-size: 12px; font-weight: 500; color: var(--accent); }
+        #sidebar { position: absolute; top: 0; left: 0; width: 280px; height: 100%; background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(20px); border-right: 1px solid rgba(0,0,0,0.05); padding: 80px 30px 30px 30px; box-sizing: border-box; transform: translateX(-100%); transition: 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1000; display: flex; flex-direction: column; gap: 30px; }
+        #sidebar.open { transform: translateX(0); }
+        
+        /* 侧边栏修改部分：增加删除和清空 */
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; }
+        .sidebar-title { font-size: 11px; font-weight: 800; color: var(--text-gray); letter-spacing: 2px; }
+        .btn-clear-all { font-size: 10px; color: var(--danger); cursor: pointer; opacity: 0.6; }
+        .history-list { list-style: none; padding: 0; margin: 0; font-size: 11px; overflow-y: auto; }
+        .history-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; border-radius: 12px; cursor: pointer; background: rgba(255, 255, 255, 0.4); margin-bottom: 8px; }
+        .history-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+        .btn-del-item { color: var(--text-gray); margin-left: 10px; font-size: 14px; padding: 0 5px; }
+        .btn-del-item:hover { color: var(--danger); }
+
+        /* 主界面 - 严格保留原样 */
+        main { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 420px; z-index: 10; padding: 0 20px; box-sizing: border-box; }
+        header h1 { font-size: 36px; font-weight: 200; letter-spacing: 18px; margin: 0 0 50px 0; }
+        .main-card { width: 100%; }
+        input[type="text"] { width: 100%; box-sizing: border-box; border: none; background: var(--input-bg); padding: 16px 20px; border-radius: 15px; font-size: 14px; outline: none; }
+        .btn-load { width: 100%; background: var(--accent); color: white; border: none; padding: 15px; border-radius: 15px; cursor: pointer; font-weight: bold; margin-top: 20px; letter-spacing: 4px; }
+
+        .controls { margin-top: 40px; text-align: center; width: 100%; }
+        #statusTitle { font-weight: bold; font-size: 13px; margin-bottom: 25px; color: var(--accent); min-height: 1.2em; }
+        #statusTitle.playing, #statusTitle.selected { font-size: 16px; font-weight: 600; }
+        .setting-bar { font-size: 12px; margin-bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+        #anchorSongText { font-size: 16px; font-weight: 600; color: var(--accent); }
+        .gap-picker { background: var(--input-bg); border-radius: 20px; padding: 4px 12px; }
+        #gapN { width: 35px; border: none; background: transparent; text-align: center; font-weight: bold; outline: none; }
+        .mode-trigger { background: none; border: 1.5px solid var(--accent); color: var(--accent); padding: 8px 22px; border-radius: 20px; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 10px; margin: 0 auto 25px auto; }
+        .mode-trigger svg { width: 18px; height: 18px; fill: currentColor; }
+        .audio-container { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 30px; }
+        audio { flex: 1; height: 35px; opacity: 0.7; }
+        .btn-next-icon { width: 24px; height: 24px; cursor: pointer; color: var(--accent); transition: 0.3s; flex-shrink: 0; }
+        .btn-next-icon svg { width: 100%; height: 100%; fill: currentColor; }
+        .btn-play { width: 100%; padding: 20px; border: none; border-radius: 35px; background: var(--dark); color: white; font-weight: bold; letter-spacing: 8px; cursor: pointer; transition: 0.3s; }
+
+        /* 弹窗 */
+        #modalOverlay, #loginOverlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(52, 37, 47, 0.4); backdrop-filter: blur(10px); display: none; justify-content: center; align-items: center; z-index: 2000; }
+        .modal-content { background: var(--bg); width: 90%; max-width: 400px; padding: 35px; border-radius: 35px; display: flex; flex-direction: column; gap: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.1); }
+        #songList { max-height: 280px; overflow-y: scroll; border-radius: 15px; background: rgba(248, 240, 223, 0.3); }
+        .song-row { display: flex; justify-content: space-between; padding: 16px 20px; cursor: pointer; font-size: 12px; border-bottom: 1px solid rgba(0,0,0,0.03); }
+    </style>
+</head>
+<body>
+
+<div id="menuToggle" onclick="toggleSidebar()">
+    <span>⋮</span>
+    <span id="menuToggleText">历史记录</span>
+</div>
+
+<div id="userArea">
+    <div id="userInfo">
+        <img id="userAvatar" src="" alt="">
+        <span id="userName">账号</span>
+        <button onclick="handleLogout()" style="background:none; border:none; color:var(--danger); font-size:11px; cursor:pointer; margin-left:8px;">退出</button>
+    </div>
+    <button id="loginBtn" onclick="openLoginModal()">登录网易云</button>
+</div>
+
+<aside id="sidebar">
+    <div class="sidebar-header">
+        <span class="sidebar-title">历史歌单</span>
+        <span class="btn-clear-all" onclick="clearAllHistory('playlists')">清空</span>
+    </div>
+    <ul id="historyPlaylists" class="history-list"></ul>
+    <div style="margin-top:20px" class="sidebar-header">
+        <span class="sidebar-title">循环歌曲</span>
+        <span class="btn-clear-all" onclick="clearAllHistory('anchors')">清空</span>
+    </div>
+    <ul id="historyAnchors" class="history-list"></ul>
+</aside>
+
+<main>
+    <header><h1>ECHO</h1></header>
+    <div class="main-card">
+        <input type="text" id="linkInput" placeholder="粘贴网易云歌单链接">
+        <button class="btn-load" onclick="parseLink()">加载歌单</button>
+        <div class="controls">
+            <div id="statusTitle">准备选择循环歌曲</div>
+            <div class="setting-bar">每隔 <div class="gap-picker"><input type="number" id="gapN" value="3" min="1" onchange="updateGapTextOnChange()"></div> 首插入循环歌曲 <span id="anchorSongText"></span></div>
+            <button class="mode-trigger" onclick="cycleMode()">
+                <span id="modeIcon"></span><span id="modeText">顺序播放</span>
+            </button>
+            <div class="audio-container">
+                <audio id="mainPlayer" controls></audio>
+                <div class="btn-next-icon" onclick="skipToNext()" title="下一首">
+                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M6 4l8 8-8 8V4zm10 0v16h2V4h-2z"/>
+                    </svg>
+                </div>
+            </div>
+            <button class="btn-play" onclick="startVibe()">开始播放</button>
+        </div>
+    </div>
+</main>
+
+<div id="modalOverlay" onclick="this.style.display='none'">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div style="text-align:center; font-size:15px; font-weight:bold; color:var(--accent);">选择循环歌曲</div>
+        <input type="text" placeholder="搜索关键词..." oninput="filterSongs(this.value)" style="width:100%; border:none; background:var(--input-bg); padding:14px; border-radius:15px; outline:none;">
+        <div id="songList"></div>
+    </div>
+</div>
+
+<div id="loginOverlay">
+    <div class="modal-content" style="text-align:center; width:260px;">
+        <h3 style="margin:0;">扫码登录</h3>
+        <div id="qrContainer" style="margin:25px 0; background:#f9f9f9; border-radius:20px; height:180px; display:flex; align-items:center; justify-content:center; border:1px solid #eee;">
+            <img id="qrImage" style="display:none; width:160px; height:160px;">
+            <p id="qrStatus">获取中...</p>
+        </div>
+        <button onclick="document.getElementById('loginOverlay').style.display='none'" style="background:none; border:none; color:var(--accent); cursor:pointer;">取消</button>
+    </div>
+</div>
+
+<script>
+    const API_BASE = "http://localhost:3000";
+    let allSongs = [], anchorSong = null, vibeQueue = [], currentIndex = 0, playMode = 'sequence';
+
+    const ICONS = {
+        seq: `<svg viewBox="0 0 24 24"><path d="M11 4h2v12h3l-4 4-4-4h3V4z"/></svg>`,
+        rand: `<svg viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>`,
+        rev: `<svg viewBox="0 0 24 24"><path d="M13 20h-2V8H8l4-4 4 4h-3v12z"/></svg>`
+    };
+
+    window.onload = () => {
+        loadHistory();
+        updateModeUI();
+        checkLoginStatus();
+        const lastLink = localStorage.getItem('vibe_link');
+        if (lastLink) document.getElementById('linkInput').value = lastLink;
+    };
+
+    // --- 核心逻辑函数原封不动 ---
+    async function checkLoginStatus() {
+        try {
+            const res = await fetch(`${API_BASE}/login/status?timestamp=${Date.now()}`, { credentials: 'include' });
+            const json = await res.json();
+            let profile = null;
+            if (json.body?.data?.profile) profile = json.body.data.profile;
+            else if (json.data?.profile) profile = json.data.profile;
+            else if (json.profile) profile = json.profile;
+            
+            if (profile && profile.nickname) {
+                document.getElementById('loginBtn').style.display = 'none';
+                document.getElementById('userInfo').style.display = 'flex';
+                document.getElementById('userAvatar').src = profile.avatarUrl || '';
+                document.getElementById('userName').innerText = profile.nickname;
+            }
+        } catch (e) { console.error("状态检查失败", e); }
+    }
+
+    async function openLoginModal() {
+        document.getElementById('loginOverlay').style.display = 'flex';
+        const qrImg = document.getElementById('qrImage');
+        const qrStatus = document.getElementById('qrStatus');
+        qrImg.style.display = 'none'; qrStatus.style.display = 'block';
+        try {
+            const resKey = await fetch(`${API_BASE}/login/qr/key?timestamp=${Date.now()}`, { credentials: 'include' });
+            const keyData = await resKey.json();
+            const { data: { unikey } } = keyData;
+            const resImg = await fetch(`${API_BASE}/login/qr/create?key=${unikey}&qrimg=true&timestamp=${Date.now()}`, { credentials: 'include' });
+            const imgData = await resImg.json();
+            qrImg.src = imgData.data.qrimg; qrImg.style.display = 'block'; qrStatus.style.display = 'none';
+            const timer = setInterval(async () => {
+                const resCheck = await fetch(`${API_BASE}/login/qr/check?key=${unikey}&timestamp=${Date.now()}`, { credentials: 'include' });
+                const status = await resCheck.json();
+                if (status.code === 803) { clearInterval(timer); alert("登录成功！"); await checkLoginStatus(); document.getElementById('loginOverlay').style.display = 'none'; }
+            }, 3000);
+        } catch (e) { qrStatus.innerText = "获取失败"; }
+    }
+
+    async function handleLogout() {
+        if (confirm("确定退出登录？")) {
+            await fetch(`${API_BASE}/logout?timestamp=${Date.now()}`, { credentials: 'include' });
+            location.reload();
+        }
+    }
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+    
+    // 修改 parseLink 增加获取歌单名称逻辑，以满足历史记录新格式
+    async function parseLink(customUrl = null) {
+        const val = customUrl || document.getElementById('linkInput').value;
+        const id = val.match(/id=(\d+)/)?.[1];
+        if (!id) return alert("链接解析失败");
+
+        try {
+            const res = await fetch(`${API_BASE}/playlist/track/all?id=${id}`, { credentials: 'include' });
+            const data = await res.json();
+            allSongs = data.songs;
+
+            // 获取歌单名称用于存储
+            const detailRes = await fetch(`${API_BASE}/playlist/detail?id=${id}`, { credentials: 'include' });
+            const detailData = await detailRes.json();
+            const playlistName = detailData.playlist?.name || "未知歌单";
+
+            document.getElementById('linkInput').value = val;
+            saveToHistory('playlists', { name: playlistName, id: id, url: val });
+            
+            renderSongs(allSongs);
+            document.getElementById('modalOverlay').style.display = 'flex';
+        } catch (e) { alert("加载失败"); }
+    }
+
+    function renderSongs(songs) {
+        document.getElementById('songList').innerHTML = songs.map(s => `
+            <div class="song-row" onclick="setAnchor('${s.id}')">
+                <span>${s.name}</span><span style="opacity:0.4; font-size:10px;">${s.ar[0].name}</span>
+            </div>`).join('');
+    }
+
+    function filterSongs(term) {
+        const filtered = allSongs.filter(s => s.name.toLowerCase().includes(term.toLowerCase()) || s.ar[0].name.toLowerCase().includes(term.toLowerCase()));
+        renderSongs(filtered);
+    }
+
+    function setAnchor(id, isHistory = false) {
+        if (isHistory) {
+            anchorSong = allSongs.find(s => s.id == id);
+            if (!anchorSong) return alert("请先加载对应歌单再切换循环歌曲");
+        } else {
+            anchorSong = allSongs.find(s => s.id == id);
+            saveToHistory('anchors', `${anchorSong.name} - ${anchorSong.id}`);
+        }
+        const statusTitle = document.getElementById('statusTitle');
+        statusTitle.innerText = `已选择循环歌曲 ${anchorSong.name} by ${anchorSong.ar[0].name}`;
+        statusTitle.classList.remove('playing');
+        statusTitle.classList.add('selected');
+        updateGapText(false);
+        document.getElementById('modalOverlay').style.display = 'none';
+    }
+
+    function updateGapText(showSongName = true) {
+        const anchorTextEl = document.getElementById('anchorSongText');
+        if (anchorSong && showSongName) anchorTextEl.innerText = `${anchorSong.name} by ${anchorSong.ar[0].name}`;
+        else anchorTextEl.innerText = '';
+    }
+
+    function updateGapTextOnChange() { updateGapText(vibeQueue.length > 0); }
+
+    function cycleMode() {
+        const modes = ['sequence', 'random', 'reverse'];
+        playMode = modes[(modes.indexOf(playMode) + 1) % modes.length];
+        updateModeUI();
+    }
+
+    function updateModeUI() {
+        const map = { sequence: ['顺序播放', 'seq'], random: ['随机播放', 'rand'], reverse: ['逆序播放', 'rev'] };
+        document.getElementById('modeText').innerText = map[playMode][0];
+        document.getElementById('modeIcon').innerHTML = ICONS[map[playMode][1]];
+    }
+
+    async function startVibe() {
+        if (!anchorSong) return alert("请先选择循环歌曲");
+        let n = parseInt(document.getElementById('gapN').value) || 3;
+        let others = allSongs.filter(s => s.id !== anchorSong.id);
+        if (playMode === 'random') others.sort(() => Math.random() - 0.5);
+        if (playMode === 'reverse') others.reverse();
+        vibeQueue = [];
+        others.forEach((s, i) => { vibeQueue.push(s); if ((i + 1) % n === 0) vibeQueue.push(anchorSong); });
+        updateGapText(true);
+        currentIndex = 0; playNext();
+    }
+
+    function skipToNext() {
+        if (vibeQueue.length === 0) return;
+        currentIndex++; playNext();
+    }
+
+    async function playNext() {
+        if (currentIndex >= vibeQueue.length) { if (playMode === 'random') { startVibe(); return; } currentIndex = 0; }
+        const song = vibeQueue[currentIndex];
+        const res = await fetch(`${API_BASE}/song/url/v1?id=${song.id}&level=lossless&timestamp=${Date.now()}`, { credentials: 'include' });
+        const data = await res.json();
+        const player = document.getElementById('mainPlayer');
+        if (data.data?.[0]?.url) {
+            player.src = data.data[0].url;
+            const statusTitle = document.getElementById('statusTitle');
+            const isAnchor = anchorSong && song.id === anchorSong.id;
+            statusTitle.innerText = isAnchor ? `循环歌曲：${song.name} by ${song.ar[0].name}` : `正在播放 ${song.name} by ${song.ar[0].name}`;
+            statusTitle.classList.remove('selected'); statusTitle.classList.add('playing');
+            player.play().catch(() => {});
+            player.onended = () => { currentIndex++; playNext(); };
+        } else { currentIndex++; playNext(); }
+    }
+
+    // --- 修改历史记录管理系统 ---
+
+    function saveToHistory(type, val) {
+        let h = JSON.parse(localStorage.getItem(`vibe_${type}`) || '[]');
+        if (type === 'playlists') {
+            const idx = h.findIndex(i => typeof i === 'object' ? i.id === val.id : i.match(/id=(\d+)/)?.[1] === val.id);
+            if (idx !== -1) h.splice(idx, 1);
+            h.unshift(val);
+        } else {
+            const idx = h.findIndex(i => i === val);
+            if (idx !== -1) h.splice(idx, 1);
+            h.unshift(val);
+        }
+        localStorage.setItem(`vibe_${type}`, JSON.stringify(h.slice(0, 10)));
+        loadHistory();
+    }
+
+    function deleteHistoryItem(type, index, e) {
+        e.stopPropagation();
+        let h = JSON.parse(localStorage.getItem(`vibe_${type}`) || '[]');
+        h.splice(index, 1);
+        localStorage.setItem(`vibe_${type}`, JSON.stringify(h));
+        loadHistory();
+    }
+
+    function clearAllHistory(type) {
+        if (confirm(`确定清空所有${type === 'playlists' ? '歌单' : '歌曲'}历史吗？`)) {
+            localStorage.setItem(`vibe_${type}`, '[]');
+            loadHistory();
+        }
+    }
+
+    function loadHistory() {
+        const playlists = JSON.parse(localStorage.getItem('vibe_playlists') || '[]');
+        document.getElementById('historyPlaylists').innerHTML = playlists.length ? 
+            playlists.map((item, i) => {
+                const name = typeof item === 'object' ? item.name : '未知歌单';
+                const id = typeof item === 'object' ? item.id : (item.match(/id=(\d+)/)?.[1] || '0');
+                const url = typeof item === 'object' ? item.url : item;
+                return `
+                <li class="history-item" onclick="parseLink('${url}')">
+                    <span class="history-text">${name} id=${id}</span>
+                    <span class="btn-del-item" onclick="deleteHistoryItem('playlists', ${i}, event)">×</span>
+                </li>`;
+            }).join('') : '<li style="opacity:0.5; padding:10px;">暂无记录</li>';
+
+        const anchors = JSON.parse(localStorage.getItem('vibe_anchors') || '[]');
+        document.getElementById('historyAnchors').innerHTML = anchors.length ? 
+            anchors.map((item, i) => `
+                <li class="history-item" onclick="setAnchor('${item.split(' - ')[1]}', true)">
+                    <span class="history-text">${item.split(' - ')[0]}</span>
+                    <span class="btn-del-item" onclick="deleteHistoryItem('anchors', ${i}, event)">×</span>
+                </li>`).join('') : '<li style="opacity:0.5; padding:10px;">暂无记录</li>';
+    }
+</script>
+</body>
+</html>
